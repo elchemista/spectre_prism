@@ -70,7 +70,7 @@ defmodule Spectre.Prism.ServerToolTest do
     assert selected.request_id == "select-1"
     refute Map.has_key?(selected, :model)
     refute Map.has_key?(selected, :metadata)
-    assert {:ok, _} = Spectre.GAM.Canonical.Value.encode(selected)
+    assert {:ok, _} = Spectre.GAM.Value.encode(selected)
   end
 
   test "generated-helper argument lists preserve only the closed selection request" do

@@ -29,7 +29,7 @@ defmodule Spectre.Prism.ServerTool do
       |> Map.merge(%{id: service.command_id, plan: %Plan{}})
       |> Request.new()
 
-    context = Spectre.Server.ServiceContext.legacy(service, service.input, [], %{})
+    context = Spectre.Server.ServiceContext.build(service, service.input, [], %{})
 
     Spectre.Prism.select(service.agent, request, context)
   end
