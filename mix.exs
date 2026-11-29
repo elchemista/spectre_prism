@@ -1,7 +1,7 @@
 defmodule SpectrePrism.MixProject do
   use Mix.Project
 
-  @version "0.1.0"
+  @version "0.1.1"
   @source_url "https://github.com/elchemista/spectre_prism"
 
   def project do
@@ -45,7 +45,7 @@ defmodule SpectrePrism.MixProject do
         {:spectre, path: Path.expand(path, __DIR__), override: true}
 
       _unset ->
-        {:spectre, "~> 0.4.0"}
+        {:spectre, "~> 0.4.2 or ~> 0.5.0"}
     end
   end
 

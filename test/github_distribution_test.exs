@@ -13,7 +13,7 @@ defmodule SpectrePrism.GitHubDistributionTest do
         assert opts[:override]
 
       _unset ->
-        assert {:spectre, "~> 0.4.0"} = dependency
+        assert {:spectre, "~> 0.4.2 or ~> 0.5.0"} = dependency
     end
 
     assert config[:package][:licenses] == ["Apache-2.0"]

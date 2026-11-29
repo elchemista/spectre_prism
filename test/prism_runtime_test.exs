@@ -4,15 +4,41 @@ defmodule Spectre.Prism.RuntimeTest.Model do
     if pid = Keyword.get(opts, :test_pid), do: send(pid, {:model_called, model, opts[:purpose]})
 
     cond do
-      opts[:purpose] == :classifier -> {:ok, "CLASSIFIED"}
+      opts[:purpose] == :classifier and model == "small" -> {:ok, "CLASSIFIED"}
+      opts[:purpose] == :classifier -> {:error, :unexpected_classifier_model}
       model == "reasoning-fails" -> {:error, :model_unavailable}
       true -> {:ok, "reply from #{model}"}
     end
   end
 end
 
+defmodule Spectre.Prism.RuntimeTest.Callbacks do
+  use Spectre.Server, prompt_root: "test/fixtures/prompts"
+
+  def init(test_pid, ctx), do: {:ok, put_private(ctx, :test_pid, test_pid)}
+
+  def handle_flow({_flow, label}, _input, ctx) do
+    send(get_private(ctx, :test_pid), {:route, label})
+    generate(ctx, :answer, on_result: :answer)
+  end
+
+  def handle_flow(route, input, ctx), do: super(route, input, ctx)
+
+  def handle_result(:answer, {:generated, response}, ctx) do
+    send(get_private(ctx, :test_pid), {:selection, response.inference.selection})
+    respond(ctx, response.text)
+  end
+
+  def handle_result(:answer, {:error, reason}, ctx) do
+    send(get_private(ctx, :test_pid), {:generation_error, reason})
+    ctx
+  end
+
+  def handle_result(tag, result, ctx), do: super(tag, result, ctx)
+end
+
 defmodule Spectre.Prism.RuntimeTest.Agent do
-  use Spectre.Agent, prompt_root: "test/fixtures/prompts"
+  use Spectre.Agent, server: Spectre.Prism.RuntimeTest.Callbacks
 
   model(Spectre.Prism.RuntimeTest.Model, model: "balanced")
 
@@ -43,27 +69,21 @@ defmodule Spectre.Prism.RuntimeTest.Agent do
     selector(Spectre.Prism.Selector.Adaptive)
   end
 
-  flow :fast do
-    on :fast_question, regex: ~r/^fast$/ do
-      ask(:answer, intelligence: :fast)
-    end
+  flow :fast, prism: [prefer: :fast] do
+    on(:fast_question, regex: ~r/^fast$/)
   end
 
-  flow :deep do
-    on :deep_question, regex: ~r/^deep$/ do
-      ask(:answer, intelligence: :deep)
-    end
+  flow :deep, prism: [prefer: :deep] do
+    on(:deep_question, regex: ~r/^deep$/)
   end
 
   flow :classified do
-    on :CLASSIFIED do
-      ask(:answer)
-    end
+    on(:CLASSIFIED)
   end
 end
 
 defmodule Spectre.Prism.RuntimeTest.FallbackAgent do
-  use Spectre.Agent, prompt_root: "test/fixtures/prompts"
+  use Spectre.Agent, server: Spectre.Prism.RuntimeTest.Callbacks
   model(Spectre.Prism.RuntimeTest.Model, model: "balanced")
   use Spectre.Prism, max_attempts: 2
 
@@ -84,15 +104,11 @@ defmodule Spectre.Prism.RuntimeTest.FallbackAgent do
   end
 
   flow :fallback, prism: [prefer: :deep] do
-    on :fallback_question, regex: ~r/^fallback$/ do
-      ask(:answer)
-    end
+    on(:fallback_question, regex: ~r/^fallback$/)
   end
 
-  flow :strict_minimum do
-    on :strict_question, regex: ~r/^strict$/ do
-      ask(:answer, intelligence: :deep)
-    end
+  flow :strict_minimum, prism: [minimum: :deep] do
+    on(:strict_question, regex: ~r/^strict$/)
   end
 end
 
@@ -107,19 +123,21 @@ defmodule Spectre.Prism.RuntimeTest do
   alias Spectre.Prism.RuntimeTest.Model
   alias Spectre.Prism.Selector.Rules
   alias Spectre.Prompt.Plan
+  alias Spectre.Server
   alias Spectre.State
 
-  test "intelligence selects a semantic level per inference" do
-    assert {:ok, result} = Spectre.ask(Agent, "fast", test_pid: self())
-    assert result.reply_text == "reply from small"
-    assert result.metadata.inference.selection.level == :fast
-    assert result.metadata.inference.selection.reason == :adaptive_preference
-    assert_receive {:model_called, "small", _purpose}
+  test "each route selects its preferred inference level" do
+    server = start_agent(Agent)
 
-    assert {:ok, result} = Spectre.ask(Agent, "deep", test_pid: self())
-    assert result.reply_text == "reply from reasoning"
-    assert result.metadata.inference.selection.level == :deep
+    assert {:ok, first} = Server.input(server, "fast")
+    assert_receive {:selection, %{level: :fast, reason: :adaptive_preference}}
+    assert_receive {:model_called, "small", _purpose}
+    assert_receive {Server, ^server, {:response, ^first, "reply from small", _}}
+
+    assert {:ok, second} = Server.input(server, "deep")
+    assert_receive {:selection, %{level: :deep}}
     assert_receive {:model_called, "reasoning", _purpose}
+    assert_receive {Server, ^server, {:response, ^second, "reply from reasoning", _}}
   end
 
   test "route classification and response generation receive separate selections" do
@@ -128,29 +146,35 @@ defmodule Spectre.Prism.RuntimeTest do
     assert Enum.find(config.profiles, &(&1.id == :balanced)).model ==
              {Model, :complete, model: "balanced"}
 
-    assert {:ok, result} = Spectre.ask(Agent, "not a regex", test_pid: self())
-    assert result.route.label == :CLASSIFIED
-    assert result.metadata.inference.selection.level == :balanced
-
-    assert_receive {:model_called, "small", :classifier}
-    assert_receive {:model_called, "balanced", _response_purpose}
+    server = start_agent(Agent)
+    assert {:ok, id} = Server.input(server, "not a regex")
+    assert_receive {:route, :CLASSIFIED}, 2_000
+    assert_receive {:model_called, "balanced", _purpose}
+    assert_receive {:selection, %{level: :balanced}}
+    assert_receive {Server, ^server, {:response, ^id, "reply from balanced", _}}
   end
 
   test "a compatible provider failure falls back with a bounded second selection" do
-    assert {:ok, result} = Spectre.ask(FallbackAgent, "fallback", test_pid: self())
-    assert result.reply_text == "reply from balanced"
-    assert result.metadata.inference.selection.level == :balanced
-    assert result.metadata.inference.selection.attempt == 2
-    assert_receive {:model_called, "reasoning-fails", _purpose}
+    server = start_agent(FallbackAgent)
+    assert {:ok, id} = Server.input(server, "fallback")
+    assert_receive {:model_called, "reasoning-fails", _purpose}, 2_000
     assert_receive {:model_called, "balanced", _purpose}
+    assert_receive {:selection, %{level: :balanced, attempt: 2}}
+    assert_receive {Server, ^server, {:response, ^id, "reply from balanced", _}}
   end
 
   test "intelligence minimum is never downgraded during fallback" do
-    assert {:error, {:no_compatible_inference_profile, _constraints}} =
-             Spectre.ask(FallbackAgent, "strict", test_pid: self())
-
-    assert_receive {:model_called, "reasoning-fails", _purpose}
+    server = start_agent(FallbackAgent)
+    assert {:ok, _id} = Server.input(server, "strict")
+    assert_receive {:model_called, "reasoning-fails", _purpose}, 2_000
+    assert_receive {:generation_error, {:no_compatible_inference_profile, _constraints}}
     refute_receive {:model_called, "balanced", _purpose}, 50
+  end
+
+  defp start_agent(agent) do
+    start_supervised!(
+      {Server, agent: agent, consumer: self(), test_pid: self(), init_arg: self()}
+    )
   end
 
   test "hard modality and privacy constraints fail clearly" do

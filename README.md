@@ -17,13 +17,13 @@ only inspects a selection and does not make a provider call.
 
 ## Installation
 
-Add the packages to your application:
+Add Spectre from Hex and Prism from GitHub to your application.
 
 ```elixir
 defp deps do
   [
-    {:spectre, "~> 0.4.0"},
-    {:spectre_prism, "~> 0.1.0"}
+    {:spectre, "~> 0.4.2 or ~> 0.5.0"},
+    {:spectre_prism, github: "elchemista/spectre_prism", branch: "main"}
   ]
 end
 ```
@@ -115,11 +115,11 @@ named `handle_result/3`; cognitive selection is repeatable after recovery.
 
 ## Runtime and examples
 
-The generated `prism` helper also works in [Skill Server callbacks](https://github.com/elchemista/spectre/blob/0.4.0/docs/SKILLS.md).
-Skills share the root's GAM Domain; enable governed operations on the root and
+The generated `prism` helper also works in [mounted Activity callbacks](https://github.com/elchemista/spectre/blob/refs/tags/0.5.0/docs/ACTIVITY_MOUNTS.md).
+Mounted AgentServers share the root's GAM Domain. Enable governed operations on the root and
 allow them in the mount's `governed:` references. The
-[core tool guide](https://github.com/elchemista/spectre/blob/0.4.0/docs/STACK_TOOLS.md) covers scheduling and recovery;
-[Managed GAM](https://github.com/elchemista/spectre/blob/0.4.0/docs/MANAGED_GAM.md) covers consent and registered execution.
+[core tool guide](https://github.com/elchemista/spectre/blob/refs/tags/0.5.0/docs/STACK_TOOLS.md) covers scheduling and recovery;
+[Managed GAM](https://github.com/elchemista/spectre/blob/refs/tags/0.5.0/docs/MANAGED_GAM.md) covers consent and registered execution.
 
 See the [LiveView demo](https://github.com/elchemista/demo_spectre) for an application,
 the [Spectre guides](https://spectre.guide) for articles, and the

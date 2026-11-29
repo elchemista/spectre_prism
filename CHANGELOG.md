@@ -2,6 +2,11 @@
 
 All notable changes to Spectre Prism are documented in this file.
 
+## 0.1.1
+
+- Support Spectre 0.5.0 from Hex and Spectre 0.4.2 source checkouts.
+- Use Spectre’s public GAM value API when producing governed tool results.
+
 ## 0.1.0 — 2026-11-17
 
 - Exercise the existing 0.4 branch in CI against explicit compatible source checkouts; refresh obsolete dependency locks.

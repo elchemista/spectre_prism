@@ -2,10 +2,6 @@ defmodule Spectre.Prism.StackContractTest.OpenRouter do
   @moduledoc false
 
   def complete(_prompt, opts) do
-    if pid = Keyword.get(opts, :test_pid) do
-      send(pid, {:prism_run_provider, Keyword.fetch!(opts, :model)})
-    end
-
     {:ok, "reply from #{Keyword.fetch!(opts, :model)}"}
   end
 end
@@ -25,19 +21,33 @@ defmodule Spectre.Prism.StackContractTest.Stack do
   end
 end
 
+defmodule Spectre.Prism.StackContractTest.Callbacks do
+  @moduledoc false
+
+  use Spectre.Server,
+    tools: Spectre.Prism.StackContractTest.Stack,
+    prompt_root: "test/fixtures/prompts"
+
+  def handle_flow({:run_contract, :RUN}, _input, ctx),
+    do: generate(ctx, :answer, on_result: :answer)
+
+  def handle_result(:answer, {:generated, response}, ctx),
+    do: respond(ctx, response.text)
+
+  def handle_result(tag, result, ctx), do: super(tag, result, ctx)
+end
+
 defmodule Spectre.Prism.StackContractTest.Agent do
   @moduledoc false
 
   use Spectre.Agent,
     stack: Spectre.Prism.StackContractTest.Stack,
-    prompt_root: "test/fixtures/prompts"
+    server: Spectre.Prism.StackContractTest.Callbacks
 
   router(via: [:regex], semantic_cache?: false, classification_log?: false)
 
   flow :run_contract do
-    on :RUN, regex: ~r/^run$/i do
-      ask(:answer)
-    end
+    on(:RUN, regex: ~r/^run$/i)
   end
 end
 
@@ -47,27 +57,22 @@ defmodule Spectre.Prism.StackContractTest do
   alias Spectre.Context
   alias Spectre.Inference.Request
   alias Spectre.Input
-  alias Spectre.Instance
   alias Spectre.Prism.StackContractTest.Agent
   alias Spectre.Prism.StackContractTest.OpenRouter
   alias Spectre.Prism.StackContractTest.Stack
   alias Spectre.Prompt.Plan
-  alias Spectre.Run
-  alias Spectre.Run.Boundary
-  alias Spectre.Run.Ref
-  alias Spectre.Runtime, as: SpectreRuntime
+  alias Spectre.Server
   alias Spectre.Stack.Contract.V1
   alias Spectre.Stack.Definition
   alias Spectre.Stack.Runtime
-  alias Spectre.Turn
 
   test "publishes a compatible V1 manifest with the Prism binding" do
     assert {:ok, package} = V1.verify_installable(Spectre.Prism)
 
     assert package.id == :prism
-    assert package.version == "0.1.0"
+    assert package.version == "0.1.1"
     assert package.contract == 1
-    assert package.spectre == "~> 0.4.0"
+    assert package.spectre == "~> 0.4.2 or ~> 0.5.0"
     assert package.dsl == Spectre.Prism
     assert package.provides == [{:service, :prism}]
     assert package.operations == []
@@ -187,83 +192,14 @@ defmodule Spectre.Prism.StackContractTest do
     assert ref.package == :prism
   end
 
-  test "resolves Prism for each Run advance without checkpointing runtime clients" do
-    input = %Input{
-      text: "run",
-      raw: %{adapter_session: self()},
-      meta: %{locale: "it", adapter_session: self()}
-    }
+  test "one AgentServer answers independent interactions using the installed Prism profile" do
+    server = start_supervised!({Server, agent: Agent, consumer: self()})
 
-    assert {:continue, %Run{} = started} = SpectreRuntime.start(Agent, input)
-    assert {:ok, checkpoint} = Run.checkpoint(started)
-    assert {:ok, %Run{} = restored} = Run.restore(checkpoint)
-    assert restored.input.raw == nil
-    assert restored.input.meta == %{locale: "it"}
+    assert {:ok, first} = Server.input(server, "run")
+    assert {:ok, second} = Server.input(server, "run")
+    refute first == second
 
-    assert {:boundary, %Boundary{kind: :reply, output: "reply from small-model"},
-            %Run{} = boundary_run} =
-             SpectreRuntime.advance(restored, test_pid: self())
-
-    assert_receive {:prism_run_provider, "small-model"}
-    assert boundary_run.result.metadata.inference.selection.level == :fast
-    assert {:ok, _checkpoint} = Run.checkpoint(boundary_run)
-  end
-
-  test "the core Instance schedules multiple Prism-backed Runs without a Prism runtime" do
-    supervisor =
-      start_supervised!({DynamicSupervisor, strategy: :one_for_one})
-
-    subject = "prism-instance-#{System.unique_integer([:positive])}"
-
-    assert {:ok, instance} =
-             Spectre.instance(supervisor, Agent, subject, idle: false)
-
-    test_pid = self()
-
-    tasks =
-      for _index <- 1..2 do
-        Task.async(fn -> Spectre.turn(instance, "run", test_pid: test_pid) end)
-      end
-
-    turns =
-      tasks
-      |> Task.await_many(5_000)
-      |> Enum.map(fn
-        {:ok,
-         %Turn{
-           observable: {:reply, "reply from small-model", %Ref{} = ref}
-         }} ->
-          ref
-      end)
-
-    assert_receive {:prism_run_provider, "small-model"}
-    assert_receive {:prism_run_provider, "small-model"}
-    assert length(Enum.uniq_by(turns, & &1.run_id)) == 2
-
-    assert_eventually(fn ->
-      info = Instance.info(instance)
-
-      map_size(info.runs) == 2 and info.ready == [] and
-        is_nil(info.active_run) and info.invocations == %{} and
-        Enum.all?(info.runs, fn {_id, run} -> run.status == :complete end)
-    end)
-
-    assert Spectre.state(instance).revision == 2
-
-    assert [{_id, ^instance, :worker, [Instance]}] =
-             DynamicSupervisor.which_children(supervisor)
-  end
-
-  defp assert_eventually(fun, attempts \\ 100)
-
-  defp assert_eventually(fun, 0), do: assert(fun.())
-
-  defp assert_eventually(fun, attempts) do
-    if fun.() do
-      :ok
-    else
-      Process.sleep(10)
-      assert_eventually(fun, attempts - 1)
-    end
+    assert_receive {Server, ^server, {:response, ^first, "reply from small-model", _}}, 2_000
+    assert_receive {Server, ^server, {:response, ^second, "reply from small-model", _}}, 2_000
   end
 end

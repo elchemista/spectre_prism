@@ -27,13 +27,13 @@ defmodule Spectre.Prism do
   alias Spectre.Inference.Selection
   alias Spectre.Stack.DSL
 
-  @version "0.1.0"
+  @version "0.1.1"
 
   use Spectre.Stack.Installable,
     id: :prism,
     version: @version,
     contract: 1,
-    spectre: "~> 0.4.0",
+    spectre: "~> 0.4.2 or ~> 0.5.0",
     provides: [{:service, :prism}],
     agent_extensions: [Spectre.Prism.Extension],
     dsl: __MODULE__
