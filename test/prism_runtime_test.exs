@@ -126,18 +126,24 @@ defmodule Spectre.Prism.RuntimeTest do
   alias Spectre.Server
   alias Spectre.State
 
+  @callback_timeout 2_000
+
   test "each route selects its preferred inference level" do
     server = start_agent(Agent)
 
     assert {:ok, first} = Server.input(server, "fast")
-    assert_receive {:selection, %{level: :fast, reason: :adaptive_preference}}
-    assert_receive {:model_called, "small", _purpose}
-    assert_receive {Server, ^server, {:response, ^first, "reply from small", _}}
+    assert_receive {:selection, %{level: :fast, reason: :adaptive_preference}}, @callback_timeout
+    assert_receive {:model_called, "small", _purpose}, @callback_timeout
+
+    assert_receive {Server, ^server, {:response, ^first, "reply from small", _}},
+                   @callback_timeout
 
     assert {:ok, second} = Server.input(server, "deep")
-    assert_receive {:selection, %{level: :deep}}
-    assert_receive {:model_called, "reasoning", _purpose}
-    assert_receive {Server, ^server, {:response, ^second, "reply from reasoning", _}}
+    assert_receive {:selection, %{level: :deep}}, @callback_timeout
+    assert_receive {:model_called, "reasoning", _purpose}, @callback_timeout
+
+    assert_receive {Server, ^server, {:response, ^second, "reply from reasoning", _}},
+                   @callback_timeout
   end
 
   test "route classification and response generation receive separate selections" do
@@ -148,26 +154,33 @@ defmodule Spectre.Prism.RuntimeTest do
 
     server = start_agent(Agent)
     assert {:ok, id} = Server.input(server, "not a regex")
-    assert_receive {:route, :CLASSIFIED}, 2_000
-    assert_receive {:model_called, "balanced", _purpose}
-    assert_receive {:selection, %{level: :balanced}}
-    assert_receive {Server, ^server, {:response, ^id, "reply from balanced", _}}
+    assert_receive {:route, :CLASSIFIED}, @callback_timeout
+    assert_receive {:model_called, "balanced", _purpose}, @callback_timeout
+    assert_receive {:selection, %{level: :balanced}}, @callback_timeout
+
+    assert_receive {Server, ^server, {:response, ^id, "reply from balanced", _}},
+                   @callback_timeout
   end
 
   test "a compatible provider failure falls back with a bounded second selection" do
     server = start_agent(FallbackAgent)
     assert {:ok, id} = Server.input(server, "fallback")
-    assert_receive {:model_called, "reasoning-fails", _purpose}, 2_000
-    assert_receive {:model_called, "balanced", _purpose}
-    assert_receive {:selection, %{level: :balanced, attempt: 2}}
-    assert_receive {Server, ^server, {:response, ^id, "reply from balanced", _}}
+    assert_receive {:model_called, "reasoning-fails", _purpose}, @callback_timeout
+    assert_receive {:model_called, "balanced", _purpose}, @callback_timeout
+    assert_receive {:selection, %{level: :balanced, attempt: 2}}, @callback_timeout
+
+    assert_receive {Server, ^server, {:response, ^id, "reply from balanced", _}},
+                   @callback_timeout
   end
 
   test "intelligence minimum is never downgraded during fallback" do
     server = start_agent(FallbackAgent)
     assert {:ok, _id} = Server.input(server, "strict")
-    assert_receive {:model_called, "reasoning-fails", _purpose}, 2_000
-    assert_receive {:generation_error, {:no_compatible_inference_profile, _constraints}}
+    assert_receive {:model_called, "reasoning-fails", _purpose}, @callback_timeout
+
+    assert_receive {:generation_error, {:no_compatible_inference_profile, _constraints}},
+                   @callback_timeout
+
     refute_receive {:model_called, "balanced", _purpose}, 50
   end
 

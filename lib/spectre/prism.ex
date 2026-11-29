@@ -27,7 +27,7 @@ defmodule Spectre.Prism do
   alias Spectre.Inference.Selection
   alias Spectre.Stack.DSL
 
-  @version "0.1.1"
+  @version "0.1.2"
 
   use Spectre.Stack.Installable,
     id: :prism,

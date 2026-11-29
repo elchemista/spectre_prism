@@ -1,6 +1,6 @@
-# Spectre Prism public API — 0.1.1
+# Spectre Prism public API — 0.1.2
 
-This file is the normative public API manifest for Spectre Prism `0.1.1`.
+This file is the normative public API manifest for Spectre Prism `0.1.2`.
 Its package and Stack contracts target Spectre core `~> 0.4.2 or ~> 0.5.0`.
 Use the Git/path installation in the [README](../README.md).
 Compatibility guarantees
