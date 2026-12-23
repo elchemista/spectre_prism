@@ -21,7 +21,7 @@ defmodule Spectre.Prism.StreamAdapterTest do
   defmodule Agent do
     use Spectre.Agent, server: App
     router(strategies: [:regex], semantic_cache?: false)
-    model(Spectre.Prism.Adapters.OpenAI, model: "test-chat")
+    model(Spectre.Prism.Adapters.OpenAI, model: "fallback")
     use Spectre.Prism
 
     prism do
@@ -134,7 +134,14 @@ defmodule Spectre.Prism.StreamAdapterTest do
     assert_receive {:result, {:generated, %{inference: response}}}, 5000
     assert response.text == "Caffè"
     assert response.usage == %{input_tokens: 4, output_tokens: 2, total_tokens: 6}
-    assert response.selection.level == :fast
+    # Older supported cores return the adapter payload unchanged. The wire
+    # assertion above verifies profile selection on every version.
+    if Version.match?(Spectre.version(), ">= 0.5.3") do
+      assert response.selection.level == :fast
+      assert is_integer(response.latency_ms)
+      assert %{total_tokens: 6} = Server.status(server).inference_usage
+    end
+
     assert_receive {Server, ^server, {:response, ^id, "done", _}}, 5000
     assert :ok = Task.await(endpoint)
   end

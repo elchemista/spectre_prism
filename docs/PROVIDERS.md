@@ -40,7 +40,9 @@ Return `generate(ctx, :answer, stream: true, preview: :auto)` from the Server
 callback. The adapter posts the rendered prompt to `/chat/completions` and
 requests one HTTP item at a time. Only loopback endpoints can use plain HTTP.
 The Server may coalesce previews. Use `response.inference.usage` in the final
-generated result. A normal stop followed by `[DONE]` completes the stream.
+generated result. Spectre 0.5.3 adds selection and latency to the streaming
+response and enforces optional token budgets. A normal stop followed by
+`[DONE]` completes the stream.
 Malformed data, tool calls, length truncation and premature disconnects fail
 the request. Cancellation releases the outstanding transport.
 
