@@ -6,7 +6,10 @@ All notable changes to Spectre Prism are documented in this file.
 
 - Stream text from Chat Completions endpoints through `Spectre.Prism.StreamAdapter`.
   Bound incomplete SSE frames and transport chunks, collect token usage and
-  release requests on completion or cancellation.
+  release requests on completion or cancellation. Join small frames that arrive
+  together so a fast provider or slow consumer stays within the batch limit.
+  Include reported usage on the merged delta so Server budgets apply before
+  the preview is shown.
 - Refresh the locked Spectre, HTTP and Decimal dependencies.
 
 ## 0.1.2

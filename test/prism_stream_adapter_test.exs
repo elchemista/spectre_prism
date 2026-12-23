@@ -63,6 +63,38 @@ defmodule Spectre.Prism.StreamAdapterTest do
     end
   end
 
+  test "hundreds of frames in one read become one delta and one cumulative usage event" do
+    frames =
+      for i <- 1..500 do
+        packet = %{choices: [%{delta: %{content: "#{i} "}}], usage: %{completion_tokens: i}}
+        "data: " <> Jason.encode!(packet) <> "\n\n"
+      end
+
+    text = Enum.map_join(1..500, &"#{&1} ")
+    {:ok, state} = SSE.new([])
+    assert {:ok, events, state} = SSE.feed(state, IO.iodata_to_binary(frames))
+
+    assert [
+             %{kind: :delta, payload: ^text, usage: %{output_tokens: 500}},
+             %{kind: :usage, usage: %{output_tokens: 500}}
+           ] = events
+
+    assert {:ok, last, _} = SSE.feed(state, @stop <> @usage <> @done)
+    assert %{kind: :completed, payload: %{text: ^text}} = List.last(last)
+  end
+
+  test "coalescing respects the output limit and keeps completion last" do
+    {:ok, state} = SSE.new(max_output_bytes: byte_size("Caffè") * 2)
+    assert {:error, :provider_stream_overflow} = SSE.feed(state, @delta <> @delta <> @delta)
+    assert {:ok, events, _} = SSE.feed(state, @delta <> @usage <> @delta <> @stop <> @done)
+
+    assert [
+             %{kind: :delta, payload: "CaffèCaffè", usage: %{total_tokens: 6}},
+             %{kind: :usage, usage: %{total_tokens: 6}},
+             %{kind: :completed, payload: %{text: "CaffèCaffè"}}
+           ] = events
+  end
+
   test "refuses unsupported output, malformed usage and premature completion without leaking raw data" do
     {:ok, state} = SSE.new([])
     assert {:error, :invalid_provider_stream} = SSE.feed(state, "data: private\n\n")
@@ -144,6 +176,19 @@ defmodule Spectre.Prism.StreamAdapterTest do
 
     assert_receive {Server, ^server, {:response, ^id, "done", _}}, 5000
     assert :ok = Task.await(endpoint)
+  end
+
+  if Version.match?(Spectre.version(), ">= 0.5.3") do
+    test "a batch already over budget cannot expose a preview" do
+      {url, endpoint} = endpoint(:over_budget)
+      server = start_server(url)
+      assert {:ok, id} = Server.input(server, "go")
+      assert_receive {:result, {:error, {:inference_budget_exceeded, :tokens}}}, 5000
+      assert_receive {Server, ^server, {:response, ^id, "done", _}}, 5000
+      refute_received {Server, ^server, {:preview, ^id, _, _}}
+      assert %{total_tokens: 7} = Server.status(server).inference_usage
+      assert :ok = Task.await(endpoint)
+    end
   end
 
   test "the compact cancellation handle releases a stalled HTTP read" do
@@ -231,6 +276,17 @@ defmodule Spectre.Prism.StreamAdapterTest do
 
   defp reply(socket, :error),
     do: :gen_tcp.send(socket, "HTTP/1.1 401 Unauthorized\r\nContent-Length: 7\r\n\r\nprivate")
+
+  defp reply(socket, :over_budget) do
+    data = String.replace(@usage, ":6", ":7") <> @delta <> @stop <> @usage <> @done
+
+    :gen_tcp.send(socket, [
+      "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: ",
+      Integer.to_string(byte_size(data)),
+      "\r\n\r\n",
+      data
+    ])
+  end
 
   defp reply(socket, :ok) do
     :ok =

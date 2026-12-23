@@ -33,16 +33,15 @@ defmodule Spectre.Prism.Adapter.SSE do
   end
 
   def feed(state, chunk) when byte_size(chunk) <= state.chunk,
-    do: frames(state.buffer <> chunk, state, [])
+    do: frames(state.buffer <> chunk, state, {[], false})
 
   def feed(_, _), do: {:error, :provider_stream_overflow}
-
-  defp frames(_, _, events) when length(events) > 128, do: {:error, :provider_stream_overflow}
 
   defp frames(bytes, state, events) do
     case :binary.split(bytes, @separators) do
       [tail] when byte_size(tail) <= state.residual ->
-        {:ok, Enum.reverse(events), %{state | buffer: :binary.copy(tail)}}
+        {batch, state} = flush(state, events)
+        {:ok, batch, %{state | buffer: :binary.copy(tail)}}
 
       [_] ->
         {:error, :provider_stream_overflow}
@@ -67,9 +66,10 @@ defmodule Spectre.Prism.Adapter.SSE do
 
   defp consume("[DONE]", rest, %{finished: true} = state, events) do
     if String.trim(rest) == "" do
+      {batch, state} = flush(state, events)
       text = state.text |> Enum.reverse() |> IO.iodata_to_binary()
       terminal = ProviderEvent.completed(%{text: text, usage: state.usage})
-      {:ok, Enum.reverse([terminal | events]), %{state | buffer: "", text: []}}
+      {:ok, batch ++ [terminal], %{state | buffer: "", text: []}}
     else
       {:error, :invalid_provider_terminal_order}
     end
@@ -111,24 +111,40 @@ defmodule Spectre.Prism.Adapter.SSE do
 
   defp append(text, state, events) when text in [nil, ""], do: {:ok, state, events}
 
-  defp append(text, state, events) when is_binary(text) and byte_size(text) <= state.remaining do
-    state = %{state | text: [text | state.text], remaining: state.remaining - byte_size(text)}
-    {:ok, state, [ProviderEvent.delta(text) | events]}
+  defp append(text, state, {fragments, reported?})
+       when is_binary(text) and byte_size(text) <= state.remaining do
+    {:ok, %{state | remaining: state.remaining - byte_size(text)},
+     {[text | fragments], reported?}}
   end
 
   defp append(text, _, _) when is_binary(text), do: {:error, :provider_stream_overflow}
   defp append(_, _, _), do: {:error, :invalid_provider_stream}
 
+  # Join fragments once per read. Attach cumulative counters to the delta
+  # so the Server checks its budget before releasing any text from this batch.
+  defp flush(state, {fragments, reported?}) do
+    opts = if reported?, do: [usage: state.usage, usage_quality: :provider], else: []
+    usage = if reported?, do: [ProviderEvent.new(:usage, opts)], else: []
+
+    case fragments do
+      [] ->
+        {usage, state}
+
+      _ ->
+        text = fragments |> Enum.reverse() |> IO.iodata_to_binary()
+        {[ProviderEvent.delta(text, opts) | usage], %{state | text: [text | state.text]}}
+    end
+  end
+
   defp usage(nil, state, events), do: {:ok, state, events}
 
-  defp usage(raw, state, events) when is_map(raw) do
+  defp usage(raw, state, {fragments, _}) when is_map(raw) do
     values =
       for {source, key} <- @counters, Map.has_key?(raw, source), into: %{}, do: {key, raw[source]}
 
     if Enum.all?(values, fn {_, value} -> is_integer(value) and value >= 0 end) do
       counters = Map.merge(state.usage, values, fn _, old, new -> max(old, new) end)
-      event = ProviderEvent.new(:usage, usage: counters, usage_quality: :provider)
-      {:ok, %{state | usage: counters}, [event | events]}
+      {:ok, %{state | usage: counters}, {fragments, true}}
     else
       {:error, :invalid_provider_usage}
     end
