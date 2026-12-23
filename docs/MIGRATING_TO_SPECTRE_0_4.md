@@ -1,12 +1,12 @@
-# Migrating Prism to Spectre core 0.4
+# Migrating Prism to Spectre core 0.5
 
-This guide covers integration with Spectre `~> 0.4.0`. Install the compatible
+This guide covers integration with Spectre `~> 0.5.0`. Install the compatible
 package versions shown in the [README](../README.md), then follow the ownership
 and callback changes below. Satellite versions remain independent of core.
 
 ## What changes from core 0.3
 
-| Concern | Existing 0.3 application | Core 0.4 application |
+| Concern | Existing 0.3 application | Core 0.5 application |
 | --- | --- | --- |
 | Installation | Stack package configuration | Same package registration plus optional `tools/1` descriptor |
 | Recognition | Flows and route strategies | Agent keeps declaration-only routes and classifiers |
@@ -26,7 +26,7 @@ workflows explicitly caller-owned. Historical examples remain in
 `use Spectre.Server, tools: MyApp.AI` generates helpers from the installed Stack.
 Return the context produced by a helper; the result arrives later through
 `handle_result/3` using its `on_result:` tag. Keep process handles outside durable
-arguments and assigns. The [core tool guide](https://github.com/elchemista/spectre/blob/0.4.0/docs/STACK_TOOLS.md) defines validation, checkpointing and recovery.
+arguments and assigns. The [core tool guide](https://github.com/elchemista/spectre/blob/main/docs/STACK_TOOLS.md) defines validation, checkpointing and recovery.
 
 ## Selection is not generation
 
@@ -76,9 +76,9 @@ Prism itself continues to require Spectre.
 7. Review checkpoint/installation changes explicitly; never replay a potentially
    executed effect just to work around a migration error.
 
-## Reusable Skill servers
+## Reusable Activity servers
 
-The same helper works in a mounted Skill Server. Configure GAM on the root;
-the mount's `governed:` references restrict its effect operations. Skills share
+The same helper works in a mounted Activity Server. Configure GAM on the root;
+the mount's `governed:` references restrict its effect operations. Activities share
 the root Domain while keeping their own state and checkpoints. See the
-[Skill guide](https://github.com/elchemista/spectre/blob/0.4.0/docs/SKILLS.md) for setup and consent routing.
+[Activity guide](https://github.com/elchemista/spectre/blob/main/docs/ACTIVITY_MOUNTS.md) for setup and consent routing.

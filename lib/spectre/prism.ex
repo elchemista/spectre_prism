@@ -1,6 +1,6 @@
 defmodule Spectre.Prism do
   @moduledoc """
-  Per-inference capability routing for Spectre core 0.4 Agents.
+  Per-inference capability routing for Spectre core 0.5 Agents.
 
   Install Prism in a `Spectre.Stack` to configure providers and profiles,
   select that Stack on the Agent, and declare
@@ -27,7 +27,7 @@ defmodule Spectre.Prism do
   alias Spectre.Inference.Selection
   alias Spectre.Stack.DSL
 
-  @version "0.1.2"
+  @version "0.1.3"
 
   use Spectre.Stack.Installable,
     id: :prism,

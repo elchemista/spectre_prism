@@ -1,7 +1,7 @@
 defmodule SpectrePrism.MixProject do
   use Mix.Project
 
-  @version "0.1.2"
+  @version "0.1.3"
   @source_url "https://github.com/elchemista/spectre_prism"
 
   def project do
@@ -31,6 +31,7 @@ defmodule SpectrePrism.MixProject do
     [
       spectre_dep(),
       {:req_llm, "~> 1.20"},
+      {:mint, "~> 1.12.1"},
       {:bumblebee, "~> 0.7", optional: true},
       {:jason, "~> 1.4"},
       {:ex_doc, "~> 0.40", only: :dev, runtime: false},

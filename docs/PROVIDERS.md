@@ -4,9 +4,52 @@ These are the adapters and bundled defaults implemented by this checkout,
 not a claim that every provider/model is currently available in every account.
 Override identifiers and credentials for your deployment. Direct adapter calls
 remain available; Prism itself depends on Spectre and is not a standalone
-framework-independent package. See the [0.4 README](../README.md).
+framework-independent package. See the [README](../README.md).
 
-### Bundled provider adapters
+## Stream Chat Completions text
+
+For live previews, select a text model with a Chat Completions endpoint.
+The model must support `stream_options.include_usage`. Configure an explicit
+Prism level on your Agent. Replace `chat-model` with the deployment name.
+
+```elixir
+use Spectre.Prism
+
+prism do
+  level(:fast,
+    model: {Spectre.Prism.Adapters.OpenAI, :complete_plan, model: "chat-model"},
+    supports: [:text, :stream])
+  default(:fast)
+end
+```
+
+Pass the adapter at Server startup. The following example uses a custom
+gateway. Keep the key in the environment. With the default OpenAI endpoint,
+omit `stream_adapter_opts` and configure `OPENAI_API_KEY`.
+
+```elixir
+Spectre.Server.start_link(
+  agent: MyApp.Agent,
+  consumer: self(),
+  stream_adapter: Spectre.Prism.StreamAdapter,
+  stream_adapter_opts: [base_url: "https://gateway.example/v1", api_key_env: "CHAT_API_KEY"]
+)
+```
+
+Return `generate(ctx, :answer, stream: true, preview: :auto)` from the Server
+callback. The adapter posts the rendered prompt to `/chat/completions` and
+requests one HTTP item at a time. Only loopback endpoints can use plain HTTP.
+The Server may coalesce previews. Use `response.inference.usage` in the final
+generated result. A normal stop followed by `[DONE]` completes the stream.
+Malformed data, tool calls, length truncation and premature disconnects fail
+the request. Cancellation releases the outstanding transport.
+
+This adapter supports text and token reporting. Use a provider with
+authoritative cost reporting for cost-limited requests. Use the existing
+ReqLLM bridge for synchronous requests, including Responses API models.
+No provider credentials are needed for the loopback integration tests.
+
+## Bundled provider adapters
 
 | Adapter module | Fast | Balanced | Deep | Embedding |
 | --- | --- | --- | --- | --- |
@@ -22,7 +65,7 @@ framework-independent package. See the [0.4 README](../README.md).
 | `Spectre.Prism.Adapters.Cerebras` | `llama3.1-8b` | Qwen 3 235B | `gpt-oss-120b` | — |
 | `Spectre.Prism.Adapters.Bumblebee` | `local-small` | `local-medium` | `local-large` | explicit serving |
 
-Every hosted adapter and Ollama use the same ReqLLM bridge. ReqLLM owns each
+Synchronous hosted adapters and Ollama use the same ReqLLM bridge. ReqLLM owns each
 provider's wire format, authentication, request/response translation, retries,
 telemetry, and embedding API; Prism contributes the Spectre contracts and the
 fast, balanced, and deep policy catalogs. Gemini is public as `:gemini` in
@@ -208,5 +251,5 @@ defmodule MyApp.AI do
 end
 ```
 
-Selection is installed by the Stack. In core 0.4, declaration-only flows route
+Selection is installed by the Stack. In core 0.5, declaration-only flows route
 to the Server’s `handle_flow/3` callback; call `generate` there. See the [README](../README.md).

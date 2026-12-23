@@ -1,6 +1,6 @@
-# Spectre Prism public API — 0.1.2
+# Spectre Prism public API — 0.1.3
 
-This file is the normative public API manifest for Spectre Prism `0.1.2`.
+This file is the normative public API manifest for Spectre Prism `0.1.3`.
 Its package and Stack contracts target Spectre core `~> 0.4.2 or ~> 0.5.0`.
 Use the Git/path installation in the [README](../README.md).
 Compatibility guarantees
@@ -25,6 +25,10 @@ type, and struct contract.
   - macros: `__using__/1`
 - `Spectre.Prism.Adapter.Transport`
   - callbacks: `request/5`
+- `Spectre.Prism.StreamAdapter`
+  - Spectre streaming callbacks include `capabilities/2`, `open/2`,
+    `request_transport_item/1`, `handle_transport/2`, `cleanup_state/1`,
+    `cancel/2`, `close/2` and `conformance_fixture/4`.
 - `Spectre.Prism.Adapters`
   - functions: `built_ins/0`, `fetch/1`, `fetch!/1`, `ids/0`
 - `Spectre.Prism.Adapters.OpenAI`

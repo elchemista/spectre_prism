@@ -2,6 +2,13 @@
 
 All notable changes to Spectre Prism are documented in this file.
 
+## 0.1.3
+
+- Stream text from Chat Completions endpoints through `Spectre.Prism.StreamAdapter`.
+  Bound incomplete SSE frames and transport chunks, collect token usage and
+  release requests on completion or cancellation.
+- Refresh the locked Spectre, HTTP and Decimal dependencies.
+
 ## 0.1.2
 
 - Support Spectre 0.5.0 from Hex and Spectre 0.4.2 source checkouts.

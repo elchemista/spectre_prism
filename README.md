@@ -1,4 +1,4 @@
-# Spectre Prism for core 0.4
+# Spectre Prism for core 0.5
 
 Select the model profile for generation, classification or embeddings without
 mixing provider configuration into application handlers. Prism installs into
@@ -8,12 +8,15 @@ selectors/providers remain supported.
 
 [Documentation index](docs/INDEX.md) · [Migrate from core 0.3](docs/MIGRATING_TO_SPECTRE_0_4.md)
 
-![Spectre Prism for core 0.4: architecture](docs/assets/readme-architecture.svg)
+![Spectre Prism architecture](docs/assets/readme-architecture.svg)
 
 [Diagram source](docs/assets/readme-architecture.mmd).
 
 `generate` routes the actual request to a model. The optional `prism` helper
 only inspects a selection and does not make a provider call.
+
+Use [streaming generation](docs/PROVIDERS.md#stream-chat-completions-text)
+for live previews and token usage from compatible Chat Completions endpoints.
 
 ## Installation
 
@@ -108,7 +111,7 @@ named `handle_result/3`; cognitive selection is repeatable after recovery.
 ## Provider setup and compatibility
 
 - [Provider catalogs, custom adapters and local models](docs/PROVIDERS.md)
-- [0.4 migration and helper contract](docs/MIGRATING_TO_SPECTRE_0_4.md)
+- [AgentServer migration and helper contract](docs/MIGRATING_TO_SPECTRE_0_4.md)
 - [Public API contract](docs/PUBLIC_API.md)
 - [Historical Instance integration](docs/LEGACY_0_3.md)
 - [Changes](CHANGELOG.md)
@@ -123,4 +126,4 @@ allow them in the mount's `governed:` references. The
 
 See the [LiveView demo](https://github.com/elchemista/demo_spectre) for an application,
 the [Spectre guides](https://spectre.guide) for articles, and the
-[release audit](https://github.com/elchemista/spectre/blob/0.4.0/docs/RELEASE_0_4.md) for verified revisions.
+[release audit](https://github.com/elchemista/spectre/blob/main/docs/RELEASE_0_4.md) for verified revisions.
